@@ -1,4 +1,4 @@
-package in.mbbsrecall.nativeapp
+package com.mbbsrecall.nativeapp
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
