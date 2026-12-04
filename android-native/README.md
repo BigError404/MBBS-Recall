@@ -9,7 +9,7 @@ Open this folder in Android Studio, or run:
 The APK is generated at:
 `app/build/outputs/apk/debug/app-debug.apk`
 
-GitHub Actions also builds the APK on pushes to this folder and uploads it as the artifact **MBBS-Recall-debug-apk**.
+GitHub Actions builds the APK when files in this folder change and uploads the artifact **MBBS-Recall-debug-apk**. The workflow is in `.github/workflows/build-android-apk.yml`.
 
 ## Current implementation
 - Native Kotlin + Jetpack Compose interface
