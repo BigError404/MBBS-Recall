@@ -221,7 +221,8 @@ fun HistoryScreen(dao: RecallDao, topics: List<Topic>, modifier: Modifier = Modi
             items(logs, key = { it.id }) { log ->
                 Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
                     Column(Modifier.fillMaxWidth().padding(14.dp)) {
-                        Text(topics.firstOrNull { it.id == log.topicId }?.title ?: "Deleted topic · #${log.topicId}", color = Ink, fontWeight = FontWeight.SemiBold)\n                        topics.firstOrNull { it.id == log.topicId }?.let { Text("${it.subject} · ${it.chapter}", color = Muted, style = MaterialTheme.typography.labelSmall) }
+                        Text(topics.firstOrNull { it.id == log.topicId }?.title ?: "Deleted topic · #${log.topicId}", color = Ink, fontWeight = FontWeight.SemiBold)
+                        topics.firstOrNull { it.id == log.topicId }?.let { Text("${it.subject} · ${it.chapter}", color = Muted, style = MaterialTheme.typography.labelSmall) }
                         Text("${listOf("Again", "Hard", "Good", "Easy").getOrElse(log.rating - 1) { "Review" }} · next interval: ${log.intervalDays} days",
                             color = Accent)
                         Text(java.text.DateFormat.getDateTimeInstance().format(java.util.Date(log.reviewedAt)),
@@ -265,7 +266,20 @@ fun StatsScreen(topics: List<Topic>, reviews: Int, due: Int, modifier: Modifier 
         Spacer(Modifier.height(10.dp))
         StatTile("Currently due", due.toString(), Modifier.fillMaxWidth())
         Spacer(Modifier.height(18.dp))
-        Text("Subject-wise workload", color = Ink, fontWeight = FontWeight.SemiBold)\n        Spacer(Modifier.height(8.dp))\n        topics.groupBy { it.subject }.toSortedMap().forEach { (subject, items) ->\n            val mastered = items.count { (it.stability ?: 0.0) >= 21.0 }\n            Card(colors = CardDefaults.cardColors(containerColor = Color.White), modifier = Modifier.fillMaxWidth()) {\n                Column(Modifier.padding(14.dp)) {\n                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text(subject, color = Ink, fontWeight = FontWeight.SemiBold); Text("${items.size} topics", color = Accent) }\n                    Text("${items.count { it.dueAt <= System.currentTimeMillis() }} due · ${items.sumOf { it.reviews }} reviews · $mastered established", color = Muted, style = MaterialTheme.typography.bodySmall)\n                }\n            }\n            Spacer(Modifier.height(7.dp))\n        }\n        Spacer(Modifier.height(10.dp))\n        Text("FSRS-6 schedules each topic using its stability, difficulty and elapsed time. Subject summaries are calculated from your local review data.", color = Muted)
+        Text("Subject-wise workload", color = Ink, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(8.dp))
+        topics.groupBy { it.subject }.toSortedMap().forEach { (subject, items) ->
+            val mastered = items.count { (it.stability ?: 0.0) >= 21.0 }
+            Card(colors = CardDefaults.cardColors(containerColor = Color.White), modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(14.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text(subject, color = Ink, fontWeight = FontWeight.SemiBold); Text("${items.size} topics", color = Accent) }
+                    Text("${items.count { it.dueAt <= System.currentTimeMillis() }} due · ${items.sumOf { it.reviews }} reviews · $mastered established", color = Muted, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            Spacer(Modifier.height(7.dp))
+        }
+        Spacer(Modifier.height(10.dp))
+        Text("FSRS-6 schedules each topic using its stability, difficulty and elapsed time. Subject summaries are calculated from your local review data.", color = Muted)
     }
 }
 
