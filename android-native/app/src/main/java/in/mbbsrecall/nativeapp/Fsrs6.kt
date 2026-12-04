@@ -33,10 +33,10 @@ object Fsrs6 {
             s = if (elapsedDays < 1.0) {
                 val inc = exp(w[17] * (rating - 3 + w[18])) * prevS.pow(-w[19])
                 val candidate = prevS * inc
-                if (rating >= 3) max(candidate, prevS) else candidate
+                if (rating >= 2) max(candidate, prevS) else candidate
             } else if (rating == 1) {
                 min(w[11] * prevD.pow(-w[12]) * ((prevS + 1).pow(w[13]) - 1) *
-                    exp((1 - r) * w[14]), prevS)
+                    exp((1 - r) * w[14]), prevS * exp(-w[17] * w[18]))
             } else {
                 val hardPenalty = if (rating == 2) w[15] else 1.0
                 val easyBonus = if (rating == 4) w[16] else 1.0
