@@ -1,7 +1,6 @@
-package in.mbbsrecall.nativeapp
+package com.mbbsrecall.nativeapp
 
 import kotlin.math.*
-import kotlin.random.Random
 
 /** FSRS-6 core memory-state transition for topic-level, day-based reviews. */
 object Fsrs6 {
