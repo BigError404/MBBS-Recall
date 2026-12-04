@@ -5,10 +5,10 @@ plugins {
     id("com.google.devtools.ksp")
 }
 android {
-    namespace = "in.mbbsrecall.nativeapp"
+    namespace = "com.mbbsrecall.nativeapp"
     compileSdk = 35
     defaultConfig {
-        applicationId = "in.mbbsrecall.nativeapp"
+        applicationId = "com.mbbsrecall.nativeapp"
         minSdk = 26
         targetSdk = 35
         versionCode = 1
