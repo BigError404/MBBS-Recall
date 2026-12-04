@@ -1,0 +1,1 @@
+Native Android app source lives in this folder. CI workflow is stored at repository root under .github/workflows/build-android.yml.
