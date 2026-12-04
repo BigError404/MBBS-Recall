@@ -59,6 +59,7 @@ interface RecallDao {
     @Query("SELECT COUNT(*) FROM topics") fun countTopics(): Flow<Int>
     @Query("SELECT COUNT(*) FROM review_log") fun countReviews(): Flow<Int>
     @Query("SELECT COUNT(*) FROM topics WHERE dueAt <= :now") fun countDue(now: Long): Flow<Int>
+    @Query("SELECT * FROM review_log ORDER BY reviewedAt DESC") fun reviewHistory(): Flow<List<ReviewLog>>
 }
 @Database(entities = [Topic::class, ReviewLog::class], version = 1, exportSchema = false)
 abstract class RecallDb : RoomDatabase() {
@@ -95,6 +96,7 @@ fun RecallApp(dao: RecallDao) {
     val due by dao.dueTopics(now).collectAsState(initial = emptyList())
     val totalReviews by dao.countReviews().collectAsState(initial = 0)
     var tab by remember { mutableStateOf("Today") }
+    var editing by remember { mutableStateOf<Topic?>(null) }
     var addOpen by remember { mutableStateOf(false) }
     var reviewing by remember { mutableStateOf<Topic?>(null) }
     var showAnswer by remember { mutableStateOf(false) }
@@ -116,7 +118,7 @@ fun RecallApp(dao: RecallDao) {
             },
             bottomBar = {
                 if (reviewing == null) NavigationBar(containerColor = Color.White) {
-                    listOf("Today", "Topics", "Stats").forEach { item ->
+                    listOf("Today", "Topics", "History", "Stats").forEach { item ->
                         NavigationBarItem(selected = tab == item, onClick = { tab = item },
                             icon = { Text(when(item) { "Today" -> "◷"; "Topics" -> "▤"; else -> "▥" }) },
                             label = { Text(item) })
@@ -150,7 +152,8 @@ fun RecallApp(dao: RecallDao) {
             } else when (tab) {
                 "Today" -> TodayScreen(due, topics.size, onStart = { reviewing = it; showAnswer = false }, modifier = Modifier.padding(padding))
                 "Topics" -> TopicsScreen(topics, onStart = { reviewing = it; showAnswer = false },
-                    onDelete = { scope.launch { dao.delete(it) } }, modifier = Modifier.padding(padding))
+                    onEdit = { editing = it }, onDelete = { scope.launch { dao.delete(it) } }, modifier = Modifier.padding(padding))
+                "History" -> HistoryScreen(dao, modifier = Modifier.padding(padding))
                 else -> StatsScreen(topics, totalReviews, due.size, modifier = Modifier.padding(padding))
             }
         }
@@ -158,6 +161,9 @@ fun RecallApp(dao: RecallDao) {
             scope.launch { dao.add(Topic(subject = subject.trim(), chapter = chapter.trim(), title = title.trim(), notes = notes.trim())) }
             addOpen = false
         })
+        editing?.let { topic -> EditTopicDialog(topic, onDismiss = { editing = null }, onSave = { updated ->
+            scope.launch { dao.update(updated) }; editing = null
+        }) }
     }
 }
 
@@ -182,18 +188,69 @@ fun TodayScreen(due: List<Topic>, total: Int, onStart: (Topic) -> Unit, modifier
 }
 
 @Composable
-fun TopicsScreen(topics: List<Topic>, onStart: (Topic) -> Unit, onDelete: (Topic) -> Unit, modifier: Modifier = Modifier) {
+fun TopicsScreen(topics: List<Topic>, onStart: (Topic) -> Unit, onEdit: (Topic) -> Unit, onDelete: (Topic) -> Unit, modifier: Modifier = Modifier) {
+    var search by remember { mutableStateOf("") }
+    val filtered = topics.filter { listOf(it.subject, it.chapter, it.title).any { value -> value.contains(search, ignoreCase = true) } }
     Column(modifier.fillMaxSize().padding(20.dp)) {
         Text("Your topics", style = MaterialTheme.typography.headlineSmall, color = Ink, fontWeight = FontWeight.Bold)
         Text("${topics.size} topics across your subjects", color = Muted)
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(10.dp))
+        OutlinedTextField(search, { search = it }, modifier = Modifier.fillMaxWidth(), singleLine = true,
+            label = { Text("Search subject, chapter or topic") })
+        Spacer(Modifier.height(10.dp))
         if (topics.isEmpty()) EmptyState("Start by adding your first theory IMP topic.")
+        else if (filtered.isEmpty()) EmptyState("No matching topics. Try another search.")
         else LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            items(topics, key = { it.id }) { topic ->
-                TopicRow(topic, onClick = { onStart(topic) }, onDelete = { onDelete(topic) })
+            items(filtered, key = { it.id }) { topic ->
+                TopicRow(topic, onClick = { onStart(topic) }, onEdit = { onEdit(topic) }, onDelete = { onDelete(topic) })
             }
         }
     }
+}
+
+
+@Composable
+fun HistoryScreen(dao: RecallDao, modifier: Modifier = Modifier) {
+    val logs by dao.reviewHistory().collectAsState(initial = emptyList())
+    Column(modifier.fillMaxSize().padding(20.dp)) {
+        Text("Review history", style = MaterialTheme.typography.headlineSmall, color = Ink, fontWeight = FontWeight.Bold)
+        Text("${logs.size} recorded reviews", color = Muted)
+        Spacer(Modifier.height(14.dp))
+        if (logs.isEmpty()) EmptyState("Your completed topic reviews will appear here.")
+        else LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(logs, key = { it.id }) { log ->
+                Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                    Column(Modifier.fillMaxWidth().padding(14.dp)) {
+                        Text("Topic #${log.topicId}", color = Ink, fontWeight = FontWeight.SemiBold)
+                        Text("${listOf("Again", "Hard", "Good", "Easy").getOrElse(log.rating - 1) { "Review" }} · next interval: ${log.intervalDays} days",
+                            color = Accent)
+                        Text(java.text.DateFormat.getDateTimeInstance().format(java.util.Date(log.reviewedAt)),
+                            color = Muted, style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun EditTopicDialog(topic: Topic, onDismiss: () -> Unit, onSave: (Topic) -> Unit) {
+    var subject by remember(topic.id) { mutableStateOf(topic.subject) }
+    var chapter by remember(topic.id) { mutableStateOf(topic.chapter) }
+    var title by remember(topic.id) { mutableStateOf(topic.title) }
+    var notes by remember(topic.id) { mutableStateOf(topic.notes) }
+    AlertDialog(onDismissRequest = onDismiss, title = { Text("Edit topic") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(subject, { subject = it }, label = { Text("Subject") }, singleLine = true)
+                OutlinedTextField(chapter, { chapter = it }, label = { Text("Chapter / unit") }, singleLine = true)
+                OutlinedTextField(title, { title = it }, label = { Text("IMP topic") }, singleLine = true)
+                OutlinedTextField(notes, { notes = it }, label = { Text("Recall notes") }, minLines = 3)
+            }
+        },
+        confirmButton = { TextButton(enabled = subject.isNotBlank() && title.isNotBlank(),
+            onClick = { onSave(topic.copy(subject = subject.trim(), chapter = chapter.trim(), title = title.trim(), notes = notes.trim())) }) { Text("Save changes") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } })
 }
 
 @Composable
@@ -247,7 +304,7 @@ fun ReviewScreen(topic: Topic, reveal: Boolean, onReveal: () -> Unit, onRate: (I
 }
 
 @Composable
-fun TopicRow(topic: Topic, onClick: () -> Unit, onDelete: (() -> Unit)? = null) {
+fun TopicRow(topic: Topic, onClick: () -> Unit, onEdit: (() -> Unit)? = null, onDelete: (() -> Unit)? = null) {
     Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(16.dp),
         modifier = Modifier.fillMaxWidth().clickable(onClick = onClick)) {
         Row(Modifier.padding(15.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -256,8 +313,9 @@ fun TopicRow(topic: Topic, onClick: () -> Unit, onDelete: (() -> Unit)? = null) 
                 Text("${topic.subject}  ·  ${topic.chapter}", color = Muted, style = MaterialTheme.typography.bodySmall)
                 Text(if (topic.reviews == 0) "New topic" else "Reviewed ${topic.reviews} times", color = Accent, style = MaterialTheme.typography.labelSmall)
             }
+            if (onEdit != null) TextButton(onClick = onEdit) { Text("Edit") }
             if (onDelete != null) TextButton(onClick = onDelete) { Text("Delete", color = Color(0xFFB94B50)) }
-            else Text("›", color = Accent, style = MaterialTheme.typography.headlineSmall)
+            if (onEdit == null && onDelete == null) Text("›", color = Accent, style = MaterialTheme.typography.headlineSmall)
         }
     }
 }
