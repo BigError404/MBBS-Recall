@@ -153,7 +153,7 @@ fun RecallApp(dao: RecallDao) {
                 "Today" -> TodayScreen(due, topics.size, onStart = { reviewing = it; showAnswer = false }, modifier = Modifier.padding(padding))
                 "Topics" -> TopicsScreen(topics, onStart = { reviewing = it; showAnswer = false },
                     onEdit = { editing = it }, onDelete = { scope.launch { dao.delete(it) } }, modifier = Modifier.padding(padding))
-                "History" -> HistoryScreen(dao, modifier = Modifier.padding(padding))
+                "History" -> HistoryScreen(dao, topics, modifier = Modifier.padding(padding))
                 else -> StatsScreen(topics, totalReviews, due.size, modifier = Modifier.padding(padding))
             }
         }
@@ -202,7 +202,7 @@ fun TopicsScreen(topics: List<Topic>, onStart: (Topic) -> Unit, onEdit: (Topic) 
         else if (filtered.isEmpty()) EmptyState("No matching topics. Try another search.")
         else LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             items(filtered, key = { it.id }) { topic ->
-                TopicRow(topic, onClick = { onStart(topic) }, onEdit = { onEdit(topic) }, onDelete = { onDelete(topic) })
+                TopicRow(topic, onClick = { onStart(topic) }, onEdit = { onEdit(topic) }, onDelete = { pendingDelete = topic })
             }
         }
     }
@@ -210,7 +210,7 @@ fun TopicsScreen(topics: List<Topic>, onStart: (Topic) -> Unit, onEdit: (Topic) 
 
 
 @Composable
-fun HistoryScreen(dao: RecallDao, modifier: Modifier = Modifier) {
+fun HistoryScreen(dao: RecallDao, topics: List<Topic>, modifier: Modifier = Modifier) {
     val logs by dao.reviewHistory().collectAsState(initial = emptyList())
     Column(modifier.fillMaxSize().padding(20.dp)) {
         Text("Review history", style = MaterialTheme.typography.headlineSmall, color = Ink, fontWeight = FontWeight.Bold)
@@ -221,7 +221,7 @@ fun HistoryScreen(dao: RecallDao, modifier: Modifier = Modifier) {
             items(logs, key = { it.id }) { log ->
                 Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
                     Column(Modifier.fillMaxWidth().padding(14.dp)) {
-                        Text("Topic #${log.topicId}", color = Ink, fontWeight = FontWeight.SemiBold)
+                        Text(topics.firstOrNull { it.id == log.topicId }?.title ?: "Deleted topic · #${log.topicId}", color = Ink, fontWeight = FontWeight.SemiBold)\n                        topics.firstOrNull { it.id == log.topicId }?.let { Text("${it.subject} · ${it.chapter}", color = Muted, style = MaterialTheme.typography.labelSmall) }
                         Text("${listOf("Again", "Hard", "Good", "Easy").getOrElse(log.rating - 1) { "Review" }} · next interval: ${log.intervalDays} days",
                             color = Accent)
                         Text(java.text.DateFormat.getDateTimeInstance().format(java.util.Date(log.reviewedAt)),
@@ -265,7 +265,7 @@ fun StatsScreen(topics: List<Topic>, reviews: Int, due: Int, modifier: Modifier 
         Spacer(Modifier.height(10.dp))
         StatTile("Currently due", due.toString(), Modifier.fillMaxWidth())
         Spacer(Modifier.height(18.dp))
-        Text("FSRS-6 schedules each topic using its stability, difficulty and elapsed time.", color = Muted)
+        Text("Subject-wise workload", color = Ink, fontWeight = FontWeight.SemiBold)\n        Spacer(Modifier.height(8.dp))\n        topics.groupBy { it.subject }.toSortedMap().forEach { (subject, items) ->\n            val mastered = items.count { (it.stability ?: 0.0) >= 21.0 }\n            Card(colors = CardDefaults.cardColors(containerColor = Color.White), modifier = Modifier.fillMaxWidth()) {\n                Column(Modifier.padding(14.dp)) {\n                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text(subject, color = Ink, fontWeight = FontWeight.SemiBold); Text("${items.size} topics", color = Accent) }\n                    Text("${items.count { it.dueAt <= System.currentTimeMillis() }} due · ${items.sumOf { it.reviews }} reviews · $mastered established", color = Muted, style = MaterialTheme.typography.bodySmall)\n                }\n            }\n            Spacer(Modifier.height(7.dp))\n        }\n        Spacer(Modifier.height(10.dp))\n        Text("FSRS-6 schedules each topic using its stability, difficulty and elapsed time. Subject summaries are calculated from your local review data.", color = Muted)
     }
 }
 
